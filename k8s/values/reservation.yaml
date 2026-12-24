@@ -1,0 +1,5 @@
+image:
+  repository: reservation-service
+port: 8070
+env:
+  ConnectionStrings__Default: Host=postgres;Port=5432;Database=reservations;Username=program;Password=test

@@ -1,0 +1,79 @@
+version: "3"
+services:
+  postgres:
+    image: library/postgres:13
+    container_name: postgres
+    restart: on-failure
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: "postgres"
+      POSTGRES_DB: postgres
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./postgres/:/docker-entrypoint-initdb.d/
+    ports:
+      - "5433:5432"
+    
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U postgres" ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  loyalty:
+    build:
+      context: .
+      dockerfile: src/LoyaltyService/Dockerfile
+    image: ${DOCKER_REGISTRY:-local}/loyalty-service:${IMAGE_TAG:-latest}
+    environment:
+      ConnectionStrings__Default: Host=postgres;Port=5432;Database=loyalties;Username=program;Password=test
+    ports:
+      - "8050:8050"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  payment:
+    build:
+      context: .
+      dockerfile: src/PaymentService/Dockerfile
+    image: ${DOCKER_REGISTRY:-local}/payment-service:${IMAGE_TAG:-latest}
+    environment:
+      ConnectionStrings__Default: Host=postgres;Port=5432;Database=payments;Username=program;Password=test
+    ports:
+      - "8060:8060"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  reservation:
+    build:
+      context: .
+      dockerfile: src/ReservationService/Dockerfile
+    image: ${DOCKER_REGISTRY:-local}/reservation-service:${IMAGE_TAG:-latest}
+    environment:
+      ConnectionStrings__Default: Host=postgres;Port=5432;Database=reservations;Username=program;Password=test
+    ports:
+      - "8070:8070"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  gateway:
+    build:
+      context: .
+      dockerfile: src/GatewayService/Dockerfile
+    image: ${DOCKER_REGISTRY:-local}/gateway-service:${IMAGE_TAG:-latest}
+    environment:
+      Services__Reservation: http://reservation:8070
+      Services__Payment: http://payment:8060
+      Services__Loyalty: http://loyalty:8050
+    ports:
+      - "8080:8080"
+    depends_on:
+      - reservation
+      - payment
+      - loyalty
+
+volumes:
+  db-data:

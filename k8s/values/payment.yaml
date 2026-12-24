@@ -1,0 +1,5 @@
+image:
+  repository: payment-service
+port: 8060
+env:
+  ConnectionStrings__Default: Host=postgres;Port=5432;Database=payments;Username=program;Password=test

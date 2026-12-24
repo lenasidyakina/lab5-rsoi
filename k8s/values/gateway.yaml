@@ -1,0 +1,9 @@
+image:
+  repository: gateway-service
+port: 8080
+env:
+  Services__Reservation: http://reservation:8070
+  Services__Payment: http://payment:8060
+  Services__Loyalty: http://loyalty:8050
+ingress:
+  enabled: true

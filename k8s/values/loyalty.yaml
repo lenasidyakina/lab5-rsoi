@@ -1,0 +1,5 @@
+image:
+  repository: loyalty-service
+port: 8050
+env:
+  ConnectionStrings__Default: Host=postgres;Port=5432;Database=loyalties;Username=program;Password=test
