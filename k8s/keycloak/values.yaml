@@ -1,0 +1,8 @@
+image: quay.io/keycloak/keycloak:26.4
+port: 8090
+# The issuer in tokens is <hostname>/realms/hotels; the services validate it and read JWKs from the same address.
+hostname: http://keycloak:8090
+ingress:
+  className: traefik
+  # Empty host: the realm answers on the load balancer IP, next to the gateway.
+  host: ""

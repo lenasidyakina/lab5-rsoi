@@ -76,11 +76,13 @@ jobs:
           chmod 600 ~/.kube/config
           kubectl version
 
-      # One Postgres instance with a database per service, then every service from the same chart.
+      # One Postgres instance with a database per service, the Identity Provider, then every service from the same chart.
       - name: Deploy to k8s
-        timeout-minutes: 10
+        timeout-minutes: 15
         run: |
           helm upgrade --install postgres k8s/postgres -n "$NAMESPACE" --wait --timeout 5m
+          # Before the services: they read its signing keys at startup.
+          helm upgrade --install keycloak k8s/keycloak -n "$NAMESPACE" --wait --timeout 6m
           for service in reservation payment loyalty gateway; do
             helm upgrade --install "$service" k8s/service -n "$NAMESPACE" \
               -f "k8s/values/$service.yaml" \
@@ -92,7 +94,7 @@ jobs:
       - name: Wait before services are ready
         run: kubectl wait -n "$NAMESPACE" -l app.kubernetes.io/name=gateway pod --for=condition=Ready --timeout 3m
 
-      # The tests reach the gateway through the Ingress: http://<Ingress IP or host>
+      # The tests reach the gateway and the Identity Provider through the Ingress: http://<Ingress IP or host>
       - name: Setup test environment
         env:
           GATEWAY_URL: ${{ vars.GATEWAY_URL }}
@@ -105,10 +107,16 @@ jobs:
             [ -n "$ip" ] || { echo "::error::Ingress has no address; set the GATEWAY_URL variable"; exit 1; }
             GATEWAY_URL="http://$ip"
           fi
-          echo "baseUrl: $GATEWAY_URL"
-          jq --arg url "$GATEWAY_URL" '(.values[] | select(.key == "baseUrl")).value = $url' \
-            v2/postman/environment.json > environment.json
-          mv environment.json v2/postman/environment.json
+          GATEWAY_URL="${GATEWAY_URL%/}"
+          echo "serviceUrl: $GATEWAY_URL"
+          jq --arg url "$GATEWAY_URL" '
+            (.values[] | select(.key == "serviceUrl")).value = $url
+            | (.values[] | select(.key == "identityProviderUrl")).value = $url + "/realms/hotels"' \
+            scripts/environment.json > environment.json
+          mv environment.json scripts/environment.json
+          # The Ingress may publish the realm a little later than the pod becomes ready.
+          curl -sSf --retry 20 --retry-delay 3 --retry-all-errors -o /dev/null \
+            "$GATEWAY_URL/realms/hotels/.well-known/openid-configuration"
 
       - name: Autograding
         uses: education/autograding@v1
@@ -119,6 +127,6 @@ jobs:
         if: failure() && steps.kubeconfig.outcome == 'success'
         run: |
           kubectl get pods -n "$NAMESPACE"
-          for service in gateway reservation payment loyalty; do
+          for service in gateway reservation payment loyalty keycloak; do
             kubectl logs -n "$NAMESPACE" "deployment/$service" --tail 100 || true
           done

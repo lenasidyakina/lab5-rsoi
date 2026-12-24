@@ -22,11 +22,11 @@ public static class DbInitializer
             }
         }
 
-        if (!db.Loyalties.Any(l => l.Username == "Test Max"))
+        if (!db.Loyalties.Any(l => l.Username == "test-max"))
         {
             db.Loyalties.Add(new Loyalty
             {
-                Username = "Test Max",
+                Username = "test-max",
                 ReservationCount = 25,
                 Status = "GOLD",
                 Discount = 10

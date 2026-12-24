@@ -1,4 +1,5 @@
-﻿using LoyaltyService.Data;
+﻿using Auth;
+using LoyaltyService.Data;
 using LoyaltyService.Domain;
 using LoyaltyService.Models;
 using Microsoft.AspNetCore.Mvc;
@@ -11,16 +12,16 @@ namespace LoyaltyService.Controllers;
 public class LoyaltyController(LoyaltyDbContext db) : ControllerBase
 {
     [HttpGet]
-    public async Task<ActionResult<LoyaltyResponse>> Get([FromHeader(Name = "X-User-Name")] string username)
+    public async Task<ActionResult<LoyaltyResponse>> Get()
     {
-        var loyalty = await GetOrCreateAsync(username);
+        var loyalty = await GetOrCreateAsync(User.Username());
         return Ok(ToResponse(loyalty));
     }
 
     [HttpPost("increment")]
-    public async Task<ActionResult<LoyaltyResponse>> Increment([FromHeader(Name = "X-User-Name")] string username)
+    public async Task<ActionResult<LoyaltyResponse>> Increment()
     {
-        var loyalty = await GetOrCreateAsync(username);
+        var loyalty = await GetOrCreateAsync(User.Username());
         loyalty.ReservationCount++;
         ApplyRules(loyalty);
         await db.SaveChangesAsync();
@@ -28,9 +29,9 @@ public class LoyaltyController(LoyaltyDbContext db) : ControllerBase
     }
 
     [HttpPost("decrement")]
-    public async Task<ActionResult<LoyaltyResponse>> Decrement([FromHeader(Name = "X-User-Name")] string username)
+    public async Task<ActionResult<LoyaltyResponse>> Decrement()
     {
-        var loyalty = await GetOrCreateAsync(username);
+        var loyalty = await GetOrCreateAsync(User.Username());
         loyalty.ReservationCount = Math.Max(0, loyalty.ReservationCount - 1);
         ApplyRules(loyalty);
         await db.SaveChangesAsync();

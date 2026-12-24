@@ -1,0 +1,40 @@
+{
+  "realm": "hotels",
+  "enabled": true,
+  "sslRequired": "none",
+  "accessTokenLifespan": 3600,
+  "clients": [
+    {
+      "clientId": "hotels-client",
+      "secret": "hotels-secret",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "protocolMappers": [
+        {
+          "name": "hotels-api audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "hotels-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "test-max",
+      "enabled": true,
+      "email": "test-max@example.com",
+      "emailVerified": true,
+      "firstName": "Test",
+      "lastName": "Max",
+      "credentials": [{ "type": "password", "value": "test", "temporary": false }]
+    }
+  ]
+}

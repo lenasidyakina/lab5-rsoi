@@ -1,8 +1,10 @@
 using System.Net;
+using System.Security.Claims;
 using GatewayService.Clients;
 using GatewayService.Controllers;
 using GatewayService.Models;
 using GatewayService.Resilience;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -12,6 +14,7 @@ namespace HotelsBooking.Tests;
 public class GatewayControllerTests
 {
     private const string Ksenia = "Ksenia Volkova";
+    private const string KseniaToken = "ksenia-token";
 
     private static readonly Guid AraratUid = Guid.Parse("049161bb-badd-4fa8-9d90-87c9a82b0668");
     private static readonly Guid ReservationUid = Guid.Parse("7d3c1a5e-2f4b-4e8a-9c61-0b8e5f2a9d47");
@@ -63,13 +66,22 @@ public class GatewayControllerTests
         var provider = services.BuildServiceProvider();
         _retryQueue = provider.GetRequiredService<RetryQueue>();
         _gateway = provider.GetRequiredService<GatewayController>();
+        SignIn(Ksenia, KseniaToken);
+    }
+
+    private void SignIn(string username, string token)
+    {
+        var identity = new ClaimsIdentity([new Claim("preferred_username", username)], "Bearer", "preferred_username", null);
+        var context = new DefaultHttpContext { User = new ClaimsPrincipal(identity) };
+        context.Request.Headers.Authorization = $"Bearer {token}";
+        _gateway.ControllerContext = new ControllerContext { HttpContext = context };
     }
 
     private static T OkValue<T>(ActionResult<T> result) =>
         Assert.IsType<T>(Assert.IsType<OkObjectResult>(result.Result).Value);
 
     private Task<ActionResult<CreateReservationResponse>> BookArarat() =>
-        _gateway.CreateReservation(Ksenia,
+        _gateway.CreateReservation(
             new CreateReservationRequest(AraratUid, new DateOnly(2026, 12, 29), new DateOnly(2027, 1, 2)));
 
     [Fact]
@@ -77,7 +89,7 @@ public class GatewayControllerTests
     {
         _loyalty.IsStopped = true;
 
-        var me = OkValue(await _gateway.GetMe(Ksenia));
+        var me = OkValue(await _gateway.GetMe());
 
         Assert.Same(EmptyObject.Instance, me.Loyalty);
         var reservation = Assert.Single(me.Reservations);
@@ -90,7 +102,7 @@ public class GatewayControllerTests
     {
         _payment.IsStopped = true;
 
-        var reservation = OkValue(await _gateway.GetReservation(ReservationUid, Ksenia));
+        var reservation = OkValue(await _gateway.GetReservation(ReservationUid));
 
         Assert.Equal("PAID", reservation.Status);
         Assert.Same(EmptyObject.Instance, reservation.Payment);
@@ -155,12 +167,12 @@ public class GatewayControllerTests
     {
         _loyalty.IsStopped = true;
 
-        Assert.IsType<NoContentResult>(await _gateway.CancelReservation(ReservationUid, Ksenia));
+        Assert.IsType<NoContentResult>(await _gateway.CancelReservation(ReservationUid));
         Assert.Equal(1, _retryQueue.Count);
 
         _loyalty.IsStopped = false;
         _loyalty.Requests.Clear();
-        var loyalty = OkValue(await _gateway.GetLoyalty(Ksenia));
+        var loyalty = OkValue(await _gateway.GetLoyalty());
 
         Assert.Equal(["POST /api/v1/loyalty/decrement", "GET /api/v1/loyalty"], _loyalty.Requests);
         Assert.Equal(0, _retryQueue.Count);
@@ -172,7 +184,7 @@ public class GatewayControllerTests
     {
         _payment.IsStopped = true;
 
-        Assert.IsType<NoContentResult>(await _gateway.CancelReservation(ReservationUid, Ksenia));
+        Assert.IsType<NoContentResult>(await _gateway.CancelReservation(ReservationUid));
 
         Assert.Equal(1, _retryQueue.Count);
         Assert.Contains("POST /api/v1/loyalty/decrement", _loyalty.Requests);
@@ -185,9 +197,55 @@ public class GatewayControllerTests
     }
 
     [Fact]
+    public async Task Booking_UserTokenIsForwardedToEveryService()
+    {
+        await BookArarat();
+
+        foreach (var service in new[] { _reservation, _payment, _loyalty })
+        {
+            Assert.NotEmpty(service.Authorization);
+            Assert.All(service.Authorization, value => Assert.Equal($"Bearer {KseniaToken}", value));
+        }
+    }
+
+    [Fact]
+    public async Task QueuedDecrement_SentWithTokenOfItsOwner_NotOfTheUserWhoTriggeredRetry()
+    {
+        _loyalty.IsStopped = true;
+        await _gateway.CancelReservation(ReservationUid);
+        _loyalty.IsStopped = false;
+        _loyalty.Requests.Clear();
+        _loyalty.Authorization.Clear();
+
+        SignIn("Timur Galiev", "timur-token");
+        await _gateway.GetLoyalty();
+
+        Assert.Equal(["POST /api/v1/loyalty/decrement", "GET /api/v1/loyalty"], _loyalty.Requests);
+        Assert.Equal([$"Bearer {KseniaToken}", "Bearer timur-token"], _loyalty.Authorization);
+    }
+
+    [Fact]
+    public async Task QueuedDecrement_TokenExpired_DroppedAndDoesNotBlockQueue()
+    {
+        _loyalty.IsStopped = true;
+        _payment.IsStopped = true;
+        await _gateway.CancelReservation(ReservationUid);
+        Assert.Equal(2, _retryQueue.Count);
+
+        _loyalty.IsStopped = false;
+        _payment.IsStopped = false;
+        _payment.On(HttpMethod.Delete, $"/api/v1/payments/{PaymentUid}", null, HttpStatusCode.Unauthorized);
+        _loyalty.Requests.Clear();
+        await _retryQueue.ProcessAsync();
+
+        Assert.Equal(0, _retryQueue.Count);
+        Assert.Equal(["POST /api/v1/loyalty/decrement"], _loyalty.Requests);
+    }
+
+    [Fact]
     public async Task Cancel_UnknownReservation_NotFound()
     {
-        var result = await _gateway.CancelReservation(Guid.Parse("00000000-0000-4000-8000-000000000404"), Ksenia);
+        var result = await _gateway.CancelReservation(Guid.Parse("00000000-0000-4000-8000-000000000404"));
 
         var notFound = Assert.IsType<NotFoundObjectResult>(result);
         Assert.Equal(new ErrorResponse("Reservation not found"), notFound.Value);

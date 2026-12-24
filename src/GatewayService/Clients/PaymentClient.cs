@@ -7,22 +7,29 @@ public class PaymentClient(HttpClient http, ServiceBreakers breakers)
 {
     private const string Service = ServiceBreakers.PaymentName;
 
-    public Task<PaymentDto> GetAsync(Guid paymentUid) =>
+    public Task<PaymentDto> GetAsync(Guid paymentUid, string token) =>
         breakers.Payment.ExecuteAsync(async () =>
-            (await http.GetFromJsonAsync<PaymentDto>($"/api/v1/payments/{paymentUid}"))!);
-
-    public Task<PaymentDto> CreateAsync(int price) =>
-        ServiceFailure.Wrap(Service, async () =>
         {
-            using var response = await http.PostAsJsonAsync("/api/v1/payments", new { price });
+            using var request = BearerRequest.Create(HttpMethod.Get, $"/api/v1/payments/{paymentUid}", token);
+            using var response = await http.SendAsync(request);
             response.EnsureSuccessStatusCode();
             return (await response.Content.ReadFromJsonAsync<PaymentDto>())!;
         });
 
-    public Task CancelAsync(Guid paymentUid) =>
+    public Task<PaymentDto> CreateAsync(int price, string token) =>
         ServiceFailure.Wrap(Service, async () =>
         {
-            using var response = await http.DeleteAsync($"/api/v1/payments/{paymentUid}");
+            using var request = BearerRequest.Create(HttpMethod.Post, "/api/v1/payments", token, new { price });
+            using var response = await http.SendAsync(request);
+            response.EnsureSuccessStatusCode();
+            return (await response.Content.ReadFromJsonAsync<PaymentDto>())!;
+        });
+
+    public Task CancelAsync(Guid paymentUid, string token) =>
+        ServiceFailure.Wrap(Service, async () =>
+        {
+            using var request = BearerRequest.Create(HttpMethod.Delete, $"/api/v1/payments/{paymentUid}", token);
+            using var response = await http.SendAsync(request);
             response.EnsureSuccessStatusCode();
         });
 }

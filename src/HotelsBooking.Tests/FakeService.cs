@@ -9,6 +9,7 @@ internal sealed class FakeService(string host) : HttpMessageHandler
 
     public bool IsStopped { get; set; }
     public List<string> Requests { get; } = [];
+    public List<string?> Authorization { get; } = [];
 
     public FakeService On(HttpMethod method, string path, object? body, HttpStatusCode status = HttpStatusCode.OK)
     {
@@ -24,6 +25,7 @@ internal sealed class FakeService(string host) : HttpMessageHandler
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
         Requests.Add($"{request.Method} {request.RequestUri!.AbsolutePath}");
+        Authorization.Add(request.Headers.Authorization?.ToString());
         if (IsStopped)
             throw new HttpRequestException($"Name or service not known ({host})");
 

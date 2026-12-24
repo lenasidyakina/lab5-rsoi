@@ -2,4 +2,5 @@ image:
   repository: loyalty-service
 port: 8050
 env:
+  Auth__Authority: http://keycloak:8090/realms/hotels
   ConnectionStrings__Default: Host=postgres;Port=5432;Database=loyalties;Username=program;Password=test

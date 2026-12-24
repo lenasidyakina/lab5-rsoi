@@ -1,0 +1,4 @@
+apiVersion: v2
+name: keycloak
+description: Identity Provider (OpenID Connect) with the imported realm "hotels"
+version: 0.1.0

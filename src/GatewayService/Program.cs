@@ -1,3 +1,4 @@
+using Auth;
 using GatewayService.Clients;
 using GatewayService.Resilience;
 
@@ -30,9 +31,11 @@ builder.Services.AddHttpClient<LoyaltyClient>(c =>
     c.Timeout = timeout;
 });
 
+builder.Services.AddJwtAuth(builder.Configuration);
+
 var app = builder.Build();
 
-app.MapGet("/manage/health", () => Results.Ok());
+app.MapGet("/manage/health", () => Results.Ok()).AllowAnonymous();
 app.MapControllers();
 
 app.Run();

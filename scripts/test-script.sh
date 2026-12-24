@@ -1,71 +1,27 @@
 #!/usr/bin/env bash
-
+# Runs the course Postman collection: ./scripts/test-script.sh [variant] [environment file]
 set -e
 
-variant=${1:-${VARIANT}}
-deployment=${2:-${DEPLOYMENT_NAME}}
-namespace=${3:-${NAMESPACE}}
-
-[[ -z $namespace ]] && namespace="default"
-
 path=$(dirname "$0")
+variant=${1:-v2}
+environment=${2:-$path/environment.json}
 
-timed() {
-  end=$(date +%s)
-  dt=$(($end - $1))
-  dd=$(($dt / 86400))
-  dt2=$(($dt - 86400 * $dd))
-  dh=$(($dt2 / 3600))
-  dt3=$(($dt2 - 3600 * $dh))
-  dm=$(($dt3 / 60))
-  ds=$(($dt3 - 60 * $dm))
+# The collection in <variant>/postman stays as in the template. Its token request is not standard OAuth2:
+# the provider expects client_id / client_secret, and Keycloak has its own token path.
+collection=".collection.tmp.json"
+trap 'rm -f "$collection"' EXIT
+node - "$variant/postman/collection.json" "$collection" <<'JS'
+const fs = require('fs');
+const [, , source, target] = process.argv;
+const collection = JSON.parse(fs.readFileSync(source, 'utf8'));
 
-  LC_NUMERIC=C printf "\nTotal runtime: %02d min %02d seconds\n" "$dm" "$ds"
-}
+const all = items => items.flatMap(i => (i.item ? all(i.item) : [i]));
+const token = all(collection.item).find(i => i.name === '[auth] Get Token').request;
+const names = { clientId: 'client_id', clientSecret: 'client_secret' };
+token.body.urlencoded.forEach(p => { p.key = names[p.key] ?? p.key; });
+token.url = '{{identityProviderUrl}}/protocol/openid-connect/token';
 
-success() {
-  newman run \
-    --delay-request=100 \
-    --folder=success \
-    --export-environment "$variant"/postman/environment.json \
-    --environment "$variant"/postman/environment.json \
-    "$variant"/postman/collection.json
-}
+fs.writeFileSync(target, JSON.stringify(collection));
+JS
 
-step() {
-  local step=$1
-  [[ $((step % 2)) -eq 0 ]] && replicas=1 || replicas=0
-
-  printf "=== Step %d: scale %s to %s ===\n" "$step" "$deployment" "$replicas"
-
-  kubectl scale deployment "$deployment" -n "$namespace" --replicas "$replicas" 
-
-  newman run \
-    --delay-request=100 \
-    --folder=step"$step" \
-    --export-environment "$variant"/postman/environment.json \
-    --environment "$variant"/postman/environment.json \
-    "$variant"/postman/collection.json
-
-  printf "=== Step %d completed ===\n" "$step"
-}
-
-start=$(date +%s)
-trap 'timed $start' EXIT
-
-printf "=== Start test scenario ===\n"
-
-# success execute
-success
-
-# stop service
-step 1
-
-# start service
-step 2
-
-# stop service
-step 3
-
-# start service
-step 4
+newman run --delay-request=100 --environment "$environment" "$collection"

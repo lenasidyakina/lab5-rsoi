@@ -1,3 +1,4 @@
+using System.Net;
 using System.Collections.Concurrent;
 using Microsoft.Extensions.Options;
 
@@ -39,6 +40,12 @@ public sealed class RetryQueue(IServiceScopeFactory scopeFactory, ILogger<RetryQ
                     await item.Action(scope.ServiceProvider);
                     _queue.TryDequeue(out _);
                     logger.LogInformation("Retry succeeded: {Description}", item.Description);
+                }
+                catch (HttpRequestException e) when (e.StatusCode == HttpStatusCode.Unauthorized)
+                {
+                    // The user's token has expired: the item can never succeed and would block the queue.
+                    _queue.TryDequeue(out _);
+                    logger.LogError("Retry dropped, the token is no longer valid: {Description}", item.Description);
                 }
                 catch (Exception e)
                 {

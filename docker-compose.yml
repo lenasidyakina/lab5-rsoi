@@ -20,6 +20,26 @@ services:
       timeout: 5s
       retries: 20
 
+  # Identity Provider: http://localhost:8090/realms/hotels (user test-max / test, see k8s/keycloak/realm.json)
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.4
+    command: [ "start-dev", "--import-realm" ]
+    environment:
+      KC_HTTP_PORT: 8090
+      # Fixed issuer: the same in tokens requested from the host and inside the compose network.
+      KC_HOSTNAME: http://keycloak:8090
+      KC_HEALTH_ENABLED: "true"
+    volumes:
+      - ./k8s/keycloak/realm.json:/opt/keycloak/data/import/hotels.json:ro
+    ports:
+      - "8090:8090"
+    healthcheck:
+      # The image has no curl.
+      test: [ "CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '200 OK' <&3" ]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+
   loyalty:
     build:
       context: .
@@ -27,6 +47,7 @@ services:
     image: ${DOCKER_REGISTRY:-local}/loyalty-service:${IMAGE_TAG:-latest}
     environment:
       ConnectionStrings__Default: Host=postgres;Port=5432;Database=loyalties;Username=program;Password=test
+      Auth__Authority: http://keycloak:8090/realms/hotels
     ports:
       - "8050:8050"
     depends_on:
@@ -40,6 +61,7 @@ services:
     image: ${DOCKER_REGISTRY:-local}/payment-service:${IMAGE_TAG:-latest}
     environment:
       ConnectionStrings__Default: Host=postgres;Port=5432;Database=payments;Username=program;Password=test
+      Auth__Authority: http://keycloak:8090/realms/hotels
     ports:
       - "8060:8060"
     depends_on:
@@ -53,6 +75,7 @@ services:
     image: ${DOCKER_REGISTRY:-local}/reservation-service:${IMAGE_TAG:-latest}
     environment:
       ConnectionStrings__Default: Host=postgres;Port=5432;Database=reservations;Username=program;Password=test
+      Auth__Authority: http://keycloak:8090/realms/hotels
     ports:
       - "8070:8070"
     depends_on:
@@ -68,12 +91,18 @@ services:
       Services__Reservation: http://reservation:8070
       Services__Payment: http://payment:8060
       Services__Loyalty: http://loyalty:8050
+      Auth__Authority: http://keycloak:8090/realms/hotels
     ports:
       - "8080:8080"
     depends_on:
-      - reservation
-      - payment
-      - loyalty
+      reservation:
+        condition: service_started
+      payment:
+        condition: service_started
+      loyalty:
+        condition: service_started
+      keycloak:
+        condition: service_healthy
 
 volumes:
   db-data:
