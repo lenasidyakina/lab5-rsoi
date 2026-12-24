@@ -1,0 +1,64 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: keycloak
+  labels:
+    app.kubernetes.io/name: keycloak
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: keycloak
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: keycloak
+      annotations:
+        # Restarts the pod, and so imports the realm again, when realm.json changes.
+        checksum/realm: {{ .Files.Get "realm.json" | sha256sum }}
+    spec:
+      containers:
+        - name: keycloak
+          image: {{ .Values.image }}
+          args: ["start-dev", "--import-realm"]
+          ports:
+            - name: http
+              containerPort: {{ .Values.port }}
+            - name: management
+              containerPort: 9000
+          env:
+            - name: KC_HTTP_PORT
+              value: {{ .Values.port | quote }}
+            - name: KC_HOSTNAME
+              value: {{ .Values.hostname }}
+            - name: KC_HEALTH_ENABLED
+              value: "true"
+          startupProbe:
+            httpGet:
+              path: /health/ready
+              port: management
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: management
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: management
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+            limits:
+              memory: 1Gi
+          volumeMounts:
+            - name: realm
+              mountPath: /opt/keycloak/data/import
+      volumes:
+        - name: realm
+          configMap:
+            name: keycloak-realm

@@ -1,0 +1,63 @@
+﻿### Токен (вставьте access_token из ответа в переменную token ниже)
+POST http://localhost:8090/realms/hotels/protocol/openid-connect/token
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=password&scope=openid profile email&client_id=hotels-client&client_secret=hotels-secret&username=test-max&password=test
+
+###
+@token = <access_token>
+
+### Loyalty health
+GET http://localhost:8050/manage/health
+
+### Loyalty test-max
+GET http://localhost:8050/api/v1/loyalty
+Authorization: Bearer {{token}}
+
+### Payment health
+GET http://localhost:8060/manage/health
+
+### Create payment
+POST http://localhost:8060/api/v1/payments
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "price": 27000 }
+
+### Reservation health
+GET http://localhost:8070/manage/health
+
+### Hotels
+GET http://localhost:8070/api/v1/hotels?page=1&size=10
+Authorization: Bearer {{token}}
+
+### Gateway: отели
+GET http://localhost:8080/api/v1/hotels?page=1&size=10
+Authorization: Bearer {{token}}
+
+### Gateway: забронировать
+POST http://localhost:8080/api/v1/reservations
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+  "hotelUid": "049161bb-badd-4fa8-9d90-87c9a82b0668",
+  "startDate": "2021-10-08",
+  "endDate": "2021-10-11"
+}
+
+### Gateway: мои брони
+GET http://localhost:8080/api/v1/reservations
+Authorization: Bearer {{token}}
+
+### Gateway: обо мне
+GET http://localhost:8080/api/v1/me
+Authorization: Bearer {{token}}
+
+### Gateway: лояльность
+GET http://localhost:8080/api/v1/loyalty
+Authorization: Bearer {{token}}
+
+### Gateway: отменить (вставьте reservationUid из ответа бронирования)
+DELETE http://localhost:8080/api/v1/reservations/422d417a-8595-43cd-a921-e682eb16094f
+Authorization: Bearer {{token}}

@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: keycloak-realm
+data:
+  hotels.json: |
+    {{- .Files.Get "realm.json" | nindent 4 }}

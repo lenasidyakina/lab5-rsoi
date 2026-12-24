@@ -1,0 +1,12 @@
+{
+  "name": "[lab5] local docker compose",
+  "values": [
+    { "key": "serviceUrl", "value": "http://localhost:8080", "enabled": true },
+    { "key": "identityProviderUrl", "value": "http://localhost:8090/realms/hotels", "enabled": true },
+    { "key": "username", "value": "test-max", "enabled": true },
+    { "key": "password", "value": "test", "enabled": true },
+    { "key": "clientId", "value": "hotels-client", "enabled": true },
+    { "key": "clientSecret", "value": "hotels-secret", "enabled": true }
+  ],
+  "_postman_variable_scope": "environment"
+}
